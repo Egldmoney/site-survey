@@ -54,6 +54,13 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .cell{position:absolute;background:#fff;overflow:hidden}
 .cell img{width:100%;height:100%;object-fit:contain;display:block}
 .cell:hover{outline:2px solid var(--yellow)}
+.cell{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.cell img{pointer-events:none;-webkit-user-drag:none}
+.cell.dragsrc{opacity:.35}
+.cell.droptgt{outline:4px solid var(--yellow);outline-offset:-4px}
+#dragGhost{position:fixed;z-index:80;pointer-events:none;width:120px;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);transform:translate(-50%,-50%) rotate(-3deg);opacity:.92;background:#fff}
+#dragGhost img{display:block;width:100%}
+body.dragging{overflow:hidden;touch-action:none}
 .legph{position:absolute;display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw 3cqw;align-content:start}
 .legph i{display:block;height:1.1cqw;background:#e6e7e4;border-radius:1px}
 .sheet .logo{position:absolute;left:4.8%;bottom:3%;height:4.4%;max-width:22%;object-fit:contain;object-position:left bottom}
@@ -252,7 +259,7 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it, tap the title to rename the page. <span style="opacity:.7">Version 1.14</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.15</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button></div>
   <main id="pages"></main>
   <div class="dock">
@@ -947,7 +954,7 @@ function renderHome(){
   $('#pages').querySelectorAll('.page').forEach(sec => {
     const pi = +sec.dataset.pi, pg = S.pages[pi];
     sec.querySelector('.ttl').oninput = e => { pg.title = e.target.value; saveMeta(); };
-    sec.querySelectorAll('[data-photo]').forEach(b => b.onclick = () => openEditor(b.dataset.photo));
+    sec.querySelectorAll('[data-photo]').forEach(b => { b.onclick = e => { if(DRAG.justDropped){ e.preventDefault(); return; } openEditor(b.dataset.photo); }; b.addEventListener('pointerdown', dragStart); b.addEventListener('contextmenu', e => e.preventDefault()); b.draggable = false; });
     sec.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => { pg.layout = b.dataset.layout; saveMeta(); renderHome(); });
     sec.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => { pg.fit = b.dataset.fit; saveMeta(); renderHome(); });
     const add = sec.querySelector('[data-add]'); if(add) add.onclick = () => openCam(pi);
@@ -973,6 +980,57 @@ async function deleteAllPages(){
   S.pages = [newPage()]; (S.docs || []).forEach(d => d.sel = {});
   saveMeta(); renderHome(); closeSheet('sheet'); toast('Photos deleted. Document details kept.');
 }
+/* ---------- drag photos to swap ---------- */
+const DRAG = {on:false, id:null, ghost:null, timer:0, sx:0, sy:0, pid:null, type:'', tgt:null, justDropped:false};
+function dragStart(e){
+  if(e.button > 0) return;
+  const b = e.currentTarget; DRAG.id = b.dataset.photo; DRAG.sx = e.clientX; DRAG.sy = e.clientY; DRAG.pid = e.pointerId; DRAG.type = e.pointerType; DRAG.src = b; DRAG.on = false;
+  clearTimeout(DRAG.timer);
+  if(e.pointerType !== 'mouse') DRAG.timer = setTimeout(() => beginDrag(DRAG.sx, DRAG.sy), 380);
+  window.addEventListener('pointermove', dragMove, {passive:false});
+  window.addEventListener('pointerup', dragEnd); window.addEventListener('pointercancel', dragCancel);
+}
+function beginDrag(x, y){
+  const r = photos.get(DRAG.id); if(!r) return;
+  DRAG.on = true; document.body.classList.add('dragging'); DRAG.src.classList.add('dragsrc');
+  const g = document.createElement('div'); g.id = 'dragGhost'; g.innerHTML = `<img src="${r.thumb}" alt="">`; document.body.appendChild(g); DRAG.ghost = g;
+  posGhost(x, y); try{ navigator.vibrate && navigator.vibrate(25); }catch(_){}
+}
+function posGhost(x, y){ if(DRAG.ghost){ DRAG.ghost.style.left = x+'px'; DRAG.ghost.style.top = y+'px'; } }
+function dragMove(e){
+  if(e.pointerId !== DRAG.pid) return;
+  const moved = Math.hypot(e.clientX-DRAG.sx, e.clientY-DRAG.sy);
+  if(!DRAG.on){
+    if(DRAG.type === 'mouse'){ if(moved > 6) beginDrag(e.clientX, e.clientY); else return; }
+    else { if(moved > 10) dragCleanup(); return; }
+  }
+  e.preventDefault(); posGhost(e.clientX, e.clientY);
+  const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest && el.closest('.cell[data-photo]');
+  const t = c && c.dataset.photo !== DRAG.id ? c : null;
+  if(t !== DRAG.tgt){ if(DRAG.tgt) DRAG.tgt.classList.remove('droptgt'); DRAG.tgt = t; if(t) t.classList.add('droptgt'); }
+  const m = 70; if(e.clientY < m) window.scrollBy(0, -14); else if(e.clientY > window.innerHeight-m) window.scrollBy(0, 14);
+}
+function dragEnd(e){
+  if(e.pointerId !== DRAG.pid) return;
+  const was = DRAG.on, a = DRAG.id, b = DRAG.tgt && DRAG.tgt.dataset.photo;
+  dragCleanup();
+  if(!was) return;
+  DRAG.justDropped = true; setTimeout(() => DRAG.justDropped = false, 350);
+  if(!b) return;
+  const la = locate(a), lb = locate(b); if(!la || !lb) return;
+  S.pages[la.pi].photos[la.j] = b; S.pages[lb.pi].photos[lb.j] = a;
+  saveMeta(); renderHome(); toast('Photos swapped');
+}
+function dragCancel(e){ if(e.pointerId === DRAG.pid) dragCleanup(); }
+function dragCleanup(){
+  clearTimeout(DRAG.timer);
+  window.removeEventListener('pointermove', dragMove); window.removeEventListener('pointerup', dragEnd); window.removeEventListener('pointercancel', dragCancel);
+  if(DRAG.ghost) DRAG.ghost.remove(); DRAG.ghost = null;
+  if(DRAG.tgt) DRAG.tgt.classList.remove('droptgt'); DRAG.tgt = null;
+  if(DRAG.src) DRAG.src.classList.remove('dragsrc');
+  document.body.classList.remove('dragging'); DRAG.on = false;
+}
+document.addEventListener('touchmove', e => { if(DRAG.on) e.preventDefault(); }, {passive:false});
 $('#btnExportAll').onclick = () => exportPDF(S.pages.map((_, i) => i));
 
 /* ---------- preview ---------- */
