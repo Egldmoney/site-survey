@@ -270,7 +270,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.17</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.18</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -1194,12 +1194,24 @@ async function openEditor(id){
 function sizeCanvas(){
   const r = stage.getBoundingClientRect(); E.dpr = window.devicePixelRatio || 1;
   cv.width = Math.round(r.width*E.dpr); cv.height = Math.round(r.height*E.dpr);
+  E.sw = r.width; E.sh = r.height;
+}
+function onStageResize(){
+  if(!E.rec || !$('#editor').classList.contains('on')) return;
+  const r = stage.getBoundingClientRect(); if(!r.width || !r.height) return;
+  if(Math.abs(r.width - (E.sw || 0)) < 0.5 && Math.abs(r.height - (E.sh || 0)) < 0.5 && Math.abs((window.devicePixelRatio || 1) - E.dpr) < 0.01) return;
+  const wasFit = Math.abs(E.view.s - E.fitS) < 1e-6, ow = E.sw || r.width, oh = E.sh || r.height;
+  sizeCanvas();
+  if(wasFit) fit();
+  else { E.fitS = Math.min(r.width/E.rec.w, r.height/E.rec.h)*0.98; E.view.ox += (r.width-ow)/2; E.view.oy += (r.height-oh)/2; }
+  render();
 }
 function fit(){
   const r = stage.getBoundingClientRect(), s = Math.min(r.width/E.rec.w, r.height/E.rec.h)*0.98;
   E.fitS = s; E.view = {s, ox:(r.width-E.rec.w*s)/2, oy:(r.height-E.rec.h*s)/2};
 }
-window.addEventListener('resize', () => { if(E.rec && $('#editor').classList.contains('on')){ sizeCanvas(); fit(); render(); } });
+window.addEventListener('resize', onStageResize);
+if(window.ResizeObserver) new ResizeObserver(onStageResize).observe(stage);
 
 function bbox(a){
   if(isBoxT(a.t)) return norm(a);
