@@ -184,6 +184,17 @@ body.dragging{overflow:hidden;touch-action:none}
 .dth span{font-size:13px;color:var(--muted)}
 .dpt{flex:1 1 140px;min-width:0;display:flex;flex-direction:column;font-size:15px}
 .dpt span{color:var(--muted);font-size:13px}
+.lblsw{display:inline-flex;align-items:center;gap:8px;margin-left:10px;vertical-align:middle}
+.trsub{color:var(--muted);font-size:13px}
+.trrow{flex-wrap:wrap;gap:6px 12px;font-size:14px;padding-top:0}
+.trline{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trline b{color:var(--muted);margin-right:4px}
+.trbadge{flex:none;font-size:12px;font-weight:700;background:var(--yellow);color:#1A1D20;border-radius:999px;padding:2px 8px}
+.trwarn{background:rgba(255,210,31,.2);border-radius:10px;padding:8px 10px;color:var(--ink)!important}
+.trl{display:block;font-weight:600;margin:10px 0 4px}
+.tri{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--raise);color:var(--ink);resize:vertical}
+.trsearch{width:100%;height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--raise);color:var(--ink);margin-bottom:10px}
+.trrowp .lbl{line-height:1.35}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .pick img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block}
 /* Login */
@@ -259,8 +270,8 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.15</span></p>
-  <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button></div>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.17</span></p>
+  <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
     <button id="btnGallery" class="btn ghost" aria-label="Add from gallery"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg></button>
@@ -287,6 +298,7 @@ body.dragging{overflow:hidden;touch-action:none}
       <button id="tPlus" class="tog" aria-label="Larger text">A+</button>
     </div>
     <div id="chips" class="row chips"></div>
+    <div id="trRow" class="row trrow" hidden></div>
     <div class="row">
       <div class="seg" id="targetSeg"><button data-t="stroke">Line</button><button data-t="fill">Fill</button></div>
       <div id="swatches" class="sw"></div>
@@ -503,7 +515,7 @@ function wrap(ctx, text, maxW){
 }
 function labelBox(a){
   mctx.font = FONT(a.size);
-  const lines = wrap(mctx, a.text, a.maxW);
+  const lines = wrap(mctx, lt(a.text), a.maxW);
   const pad = a.size*0.4, lh = a.size*1.22;
   let tw = 0; lines.forEach(l => tw = Math.max(tw, mctx.measureText(l).width));
   return {x:a.x, y:a.y, w:tw+pad*2, h:lines.length*lh+pad*1.3, lines, pad, lh};
@@ -702,7 +714,7 @@ async function renderPage(pi){
       x.fillStyle = '#5b6166'; x.fillRect(lx, ly+6, 86, 44);
       drawSymbol(x, p, lx+4, ly+8, 78, 40);
       x.fillStyle = '#111'; x.textAlign = 'left'; x.textBaseline = 'top'; x.font = FONT(23);
-      const lines = wrap(x, p.label, colW-104).slice(0, 2);
+      const lines = wrap(x, lt(p.label), colW-104).slice(0, 2);
       lines.forEach((l, j) => x.fillText(l, lx+102, ly+(lines.length === 1 ? 16 : 2)+j*27));
     });
   }
@@ -741,7 +753,8 @@ async function exportPDF(indexes){
     }
     const blob = doc.output('blob');
     busy(false);
-    await saveFile(fileBase() + (list.length === 1 ? `-page-${list[0]+1}` : '') + '.pdf', blob);
+    await saveFile(fileBase() + (list.length === 1 ? `-page-${list[0]+1}` : '') + (LBL !== 'en' ? '-' + LBL : '') + '.pdf', blob);
+    const miss = missingFor(LBL, list); if(miss.length) setTimeout(() => toast(`${miss.length} label${miss.length === 1 ? '' : 's'} had no ${LNAME[LBL]} and printed in the original text.`), 2800);
   }catch(e){ busy(false); toast('PDF export failed: ' + (e.message || e)); }
 }
 
@@ -921,6 +934,7 @@ $('#galIn').onchange = async e => {
 /* ---------- home ---------- */
 $('#projName').oninput = e => { S.project.name = e.target.value; saveMeta(); };
 function renderHome(){
+  document.querySelectorAll('#lblSeg button').forEach(b => b.classList.toggle('on', b.dataset.l === (S.lblLang || 'en')));
   $('#projName').value = S.project.name;
   const pct = (v, t) => (v/t*100).toFixed(3)+'%';
   $('#pages').innerHTML = S.pages.map((pg, pi) => {
@@ -1031,6 +1045,7 @@ function dragCleanup(){
   document.body.classList.remove('dragging'); DRAG.on = false;
 }
 document.addEventListener('touchmove', e => { if(DRAG.on) e.preventDefault(); }, {passive:false});
+$('#lblSeg').onclick = e => { const b = e.target.closest('[data-l]'); if(b) setLblLang(b.dataset.l); };
 $('#btnExportAll').onclick = () => exportPDF(S.pages.map((_, i) => i));
 
 /* ---------- preview ---------- */
@@ -1064,6 +1079,7 @@ function openSettings(){
     <div class="field"><div><b>Symbols and labels</b><br><span style="color:var(--muted);font-size:14px">${S.presets.length} saved</span></div><button class="btn ghost small" data-pre>Edit</button></div>
     <div class="field"><div><b>Save photos to phone</b><br><span style="color:var(--muted);font-size:14px">Every photo is also downloaded at full size, so it shows in your gallery (Download album)</span></div><button class="switch ${S.saveToPhone ? 'on' : ''}" data-s2p role="switch" aria-checked="${!!S.saveToPhone}" aria-label="Save photos to phone"></button></div>
     <div class="field"><div><b>Continue on another device</b><br><span style="color:var(--muted);font-size:14px">Export this project as one file, open the same link on your computer and import it</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn ghost small" data-exp>Export</button><button class="btn ghost small" data-imp>Import</button></div></div>
+    <div class="field"><div><b>Label translations</b><br><span style="color:var(--muted);font-size:14px">${S.gKey ? 'Google key saved on this device.' : 'No Google key yet: new labels are not translated automatically.'} ${(S.phrases || []).length} phrases in your phrase book.</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn ghost small" data-gkey>${S.gKey ? 'Change key' : 'Add key'}</button><button class="btn ghost small" data-phr>Phrase book</button></div></div>
     <div class="field"><div><b>Log out</b><br><span style="color:var(--muted);font-size:14px">Your data stays on this device; you need the password to open it again</span></div><button class="btn ghost small" data-logout>Log out</button></div>
     <div class="field"><div><b>Delete all photos</b><br><span style="color:var(--muted);font-size:14px">Start over with photos, keep the Site Survey Document details</span></div><button class="btn small danger" data-delpages>Delete photos</button></div>
     <div class="field"><div><b>New project</b><br><span style="color:var(--muted);font-size:14px">Deletes all photos, pages and documents. Symbols and logo stay.</span></div><button class="btn small danger" data-reset>Start over</button></div>`,
@@ -1077,6 +1093,13 @@ function openSettings(){
       p.querySelector('[data-exp]').onclick = () => exportProject();
       p.querySelector('[data-imp]').onclick = () => $('#projIn').click();
       p.querySelector('[data-logout]').onclick = logout;
+      p.querySelector('[data-phr]').onclick = openPhrases;
+      p.querySelector('[data-gkey]').onclick = async () => {
+        const k = await askText('Google Cloud Translation API key (leave empty to remove)', S.gKey || '', 'Save'); if(k === null){ openSettings(); return; }
+        S.gKey = k.trim(); saveMeta();
+        if(S.gKey){ busy(true, 'Testing key…'); try{ const r = await gTranslate('Existing cable tray', 'nl'); busy(false); toast('Key works: “Existing cable tray” → “' + r.text + '”'); }catch(err){ busy(false); toast('Key test failed: ' + (err.message || err)); } }
+        openSettings();
+      };
       p.querySelector('[data-delpages]').onclick = deleteAllPages;
       p.querySelector('[data-reset]').onclick = async () => {
         if(!await askConfirm('Start a new project?', 'All photos and pages are deleted from this device. Export your PDF first if you need it.', 'Delete everything')) return;
@@ -1096,7 +1119,7 @@ async function exportProject(){
   if(!ids.length && !docRecs.size && !Object.keys(S.doc.f || {}).length){ toast('There’s nothing to export yet.'); return; }
   busy(true, 'Packing project…');
   try{
-    const out = {app:'site-survey', format:1, exported:new Date().toISOString(), state:{project:S.project, pages:S.pages, presets:S.presets, docs:S.docs, docIdx:S.docIdx, docLogo:S.docLogo}, photos:[], docImgs:[]};
+    const out = {app:'site-survey', format:1, exported:new Date().toISOString(), state:{project:S.project, pages:S.pages, presets:S.presets, docs:S.docs, docIdx:S.docIdx, docLogo:S.docLogo, phrases:S.phrases}, photos:[], docImgs:[]};
     for(let n = 0; n < ids.length; n++){
       busy(true, `Packing photo ${n+1} of ${ids.length}…`);
       const r = photos.get(ids[n]); if(!r) continue;
@@ -1137,6 +1160,7 @@ $('#projIn').onchange = async e => {
     else if(data.state.doc){ S.docs = [{...DOC_DEFAULT(), ...data.state.doc}]; S.docIdx = 0; }
     if(data.state.docLogo !== undefined) S.docLogo = data.state.docLogo; else if(data.state.doc && data.state.doc.logo) S.docLogo = data.state.doc.logo;
     normDocs();
+    if(Array.isArray(data.state.phrases)){ data.state.phrases.forEach(ne => { const ex = findPhrase(ne.en) || findPhrase(ne.fr) || findPhrase(ne.nl); if(!ex) S.phrases.push({...ne}); else if(ex.auto && !ne.auto) Object.assign(ex, ne); reindexPhrases(); }); }
     for(const q of (data.docImgs || [])){ const m = /^doc:(cover|b1a|b1b)$/.exec(q.id); if(m) q.id = dk(m[1], S.docs[0].id); const rec = {id:q.id, w:q.w, h:q.h, thumb:q.thumb || '', blob:dataURLToBlob(q.jpg), doc:true}; await store.put('photos', rec); docRecs.set(q.id, rec); }
     saveMeta(); busy(false); closeSheet('sheet'); renderHome();
     toast(`Imported ${data.photos.length} photo${data.photos.length === 1 ? '' : 's'}`);
@@ -1192,8 +1216,17 @@ function handles(a, s){
     if(isBoxT(a.t)) [['nw',-1,-1],['ne',1,-1],['sw',-1,1],['se',1,1]].forEach(([k, sx, sy]) => hs.push({...R(sx*fr.w/2, sy*fr.h/2), k}));
     else { hs.push({...R(fr.w/2, fr.h/2), k:'size'}); if(a.t === 'callout') hs.push({x:a.ax, y:a.ay, k:'tip'}); }
     hs.push({...R(0, -fr.h/2-off), k:'rot', base:R(0, -fr.h/2)});
-  } else if(a.t === 'line' || a.t === 'arrow'){ hs.push({x:a.x1, y:a.y1, k:'p1'}, {x:a.x2, y:a.y2, k:'p2'}); }
-  else if(a.t === 'pen' || a.t === 'curve'){ if(a.t === 'curve') a.pts.forEach((q, i) => hs.push({x:q[0], y:q[1], k:'c'+i})); const b = bbox(a); hs.push({x:b.x+b.w/2, y:b.y-off, k:'rot', base:{x:b.x+b.w/2, y:b.y}}); }
+  } else if(a.t === 'line' || a.t === 'arrow'){
+    hs.push({x:a.x1, y:a.y1, k:'p1'}, {x:a.x2, y:a.y2, k:'p2'});
+    const mx = (a.x1+a.x2)/2, my = (a.y1+a.y2)/2, L = Math.hypot(a.x2-a.x1, a.y2-a.y1) || 1, nx = -(a.y2-a.y1)/L, ny = (a.x2-a.x1)/L, sg = ny > 0 ? -1 : 1;
+    hs.push({x:mx+nx*off*sg, y:my+ny*off*sg, k:'rot', base:{x:mx, y:my}});
+  }
+  else if(a.t === 'pen' || a.t === 'curve'){
+    if(a.t === 'curve') a.pts.forEach((q, i) => hs.push({x:q[0], y:q[1], k:'c'+i}));
+    const b = bbox(a), pd = 10/s;
+    [['sc0', b.x-pd, b.y-pd], ['sc1', b.x+b.w+pd, b.y-pd], ['sc2', b.x-pd, b.y+b.h+pd], ['sc3', b.x+b.w+pd, b.y+b.h+pd]].forEach(([k, x, y]) => hs.push({x, y, k, sq:true}));
+    hs.push({x:b.x+b.w/2, y:b.y-pd-off, k:'rot', base:{x:b.x+b.w/2, y:b.y-pd}});
+  }
   return hs;
 }
 function segDist(p, x1, y1, x2, y2){
@@ -1231,6 +1264,22 @@ function hitArea(a, p, tol){
   else return hit(a, p, tol*1.5);
   return hit(a, p, tol);
 }
+function pickAt(p, tol, interior){
+  let best = null, bd = Infinity;
+  for(let i = E.anns.length-1; i >= 0; i--){
+    const a = E.anns[i];
+    if(!hit(a, p, tol*0.35) && !hit(a, p, tol)) continue;
+    let d = 0; for(const t of [0.15, 0.35, 0.6, 1]){ if(hit(a, p, tol*t)){ d = t; break; } }
+    if(d < bd){ bd = d; best = a; if(d <= 0.15) break; }
+  }
+  if(best || !interior) return best;
+  let small = null, sa = Infinity;
+  for(let i = E.anns.length-1; i >= 0; i--){
+    const a = E.anns[i]; if(a.t === 'line' || a.t === 'arrow') continue;
+    if(hitArea(a, p, 0)){ const b = bbox(a), ar = Math.max(1, b.w*b.h); if(ar < sa){ sa = ar; small = a; } }
+  }
+  return small;
+}
 function topHit(p, tol){ for(let i = E.anns.length-1; i >= 0; i--) if(hit(E.anns[i], p, tol)) return E.anns[i]; return null; }
 
 function render(){
@@ -1256,11 +1305,12 @@ function render(){
     ctx.stroke(); ctx.restore();
     handles(o, s).forEach(h => {
       if(h.base){ ctx.beginPath(); ctx.moveTo(...S2(h.base.x, h.base.y)); ctx.lineTo(...S2(h.x, h.y)); ctx.setLineDash([]); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
-      ctx.beginPath(); ctx.arc(h.x*s+ox, h.y*s+oy, 11, 0, Math.PI*2);
+      ctx.beginPath(); if(h.sq) ctx.rect(h.x*s+ox-8, h.y*s+oy-8, 16, 16); else ctx.arc(h.x*s+ox, h.y*s+oy, 11, 0, Math.PI*2);
       ctx.fillStyle = h.k === 'size' ? '#FFD21F' : h.k === 'rot' ? '#2AA7FF' : '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1A1D20'; ctx.stroke();
     });
   }
   ctx.setTransform(d, 0, 0, d, 0, 0);
+  if(E.hoverId && E.hoverId !== E.sel && !(E.multi && E.multi.includes(E.hoverId))){ const ha = E.anns.find(a => a.id === E.hoverId); if(ha){ const b = bbox(ha); ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(42,167,255,.95)'; ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 3; ctx.strokeRect(b.x*s+ox-6, b.y*s+oy-6, b.w*s+12, b.h*s+12); ctx.restore(); } }
   if(E.draft && E.draft.t === 'curve') E.draft.pts.forEach((q, i, arr) => { ctx.beginPath(); ctx.arc(q[0]*s+ox, q[1]*s+oy, i === arr.length-1 ? 9 : 7, 0, Math.PI*2); ctx.fillStyle = i === arr.length-1 ? '#FFD21F' : '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1A1D20'; ctx.stroke(); });
   const box = (b, col) => { ctx.save(); ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3; ctx.strokeRect(b.x*s+ox-6, b.y*s+oy-6, b.w*s+12, b.h*s+12); ctx.restore(); };
   if(E.multi){ E.multi.forEach(id => { const a = E.anns.find(z => z.id === id); if(a) box(bbox(a), '#fff'); }); const g = groupBox(); if(g) box({x:g.x-8/s, y:g.y-8/s, w:g.w+16/s, h:g.h+16/s}, '#FFD21F'); }
@@ -1292,7 +1342,7 @@ async function saveEditor(){
 }
 
 /* object creation */
-function addRecent(t){ if(!t) return; S.recent = [t, ...S.recent.filter(x => x !== t)].slice(0, 12); saveMeta(); }
+function addRecent(t){ if(!t) return; S.recent = [t, ...S.recent.filter(x => x !== t)].slice(0, 12); saveMeta(); queueTr(t).then(() => { if(E.rec) updateUI(); }); if(E.rec) setTimeout(updateUI, 0); }
 function newObj(t, p){
   const st = S.style, sw = U()*W_MULT[st.w], base = {id:uid(), preset:S.activePreset || null};
   if(t === 'rect' || t === 'ellipse') return {...base, t, x:p.x, y:p.y, w:0, h:0, stroke:st.color, fill:st.fill, dash:st.dash, sw};
@@ -1323,6 +1373,7 @@ function transformFrom(a, o, m0, m, f, da, keepTip){
   if(o.t === 'callout' && !keepTip){ const t = xf({x:o.ax, y:o.ay}, m0, m, f, da); a.ax = t.x; a.ay = t.y; }
 }
 function applyHandle(a, o, k, p){
+  if(/^sc\d$/.test(k)){ const c = objCenter(o), d0 = Math.hypot(E.h0.x-c.x, E.h0.y-c.y) || 1, f = clamp(Math.hypot(p.x-c.x, p.y-c.y)/d0, 0.1, 10); transformFrom(a, o, c, c, f, 0, false); return; }
   if(k === 'rot'){
     const c = objCenter(o); let da = Math.atan2(p.y-c.y, p.x-c.x) - E.rotA0; da = Math.atan2(Math.sin(da), Math.cos(da));
     if(boxFrame(o)) da = snapAng((o.rot || 0)+da) - (o.rot || 0);
@@ -1362,8 +1413,24 @@ stage.addEventListener('pointerdown', e => {
   startSingle(cpt(e), e);
 });
 stage.addEventListener('contextmenu', e => e.preventDefault());
+const CURS = {p1:'crosshair', p2:'crosshair', tip:'crosshair', rot:'grab', size:'nwse-resize', nw:'nwse-resize', se:'nwse-resize', ne:'nesw-resize', sw:'nesw-resize', sc0:'nwse-resize', sc3:'nwse-resize', sc1:'nesw-resize', sc2:'nesw-resize'};
+let hoverRaf = 0;
+function hoverAt(sp){
+  if(!E.rec || E.mode) return;
+  const p = toImg(sp), sel = selObj(); let cur = '', hid = null;
+  if(sel) for(const h of handles(sel, E.view.s)) if(Math.hypot(p.x-h.x, p.y-h.y) <= 24/E.view.s){ cur = CURS[h.k] || 'move'; break; }
+  if(!cur){
+    const tol = 18/E.view.s, o = (sel && hitArea(sel, p, tol*1.5)) ? sel : pickAt(p, tol, S.tool === 'select');
+    if(o){ cur = 'move'; hid = o.id; }
+    else if(E.multi){ const g = groupBox(); if(g && p.x >= g.x && p.x <= g.x+g.w && p.y >= g.y && p.y <= g.y+g.h) cur = 'move'; }
+  }
+  if(!cur) cur = S.tool === 'select' ? 'default' : 'crosshair';
+  stage.style.cursor = cur;
+  if(hid !== E.hoverId){ E.hoverId = hid; cancelAnimationFrame(hoverRaf); hoverRaf = requestAnimationFrame(render); }
+}
+stage.addEventListener('pointerleave', () => { if(E.hoverId){ E.hoverId = null; render(); } });
 stage.addEventListener('pointermove', e => {
-  if(!E.ptrs.has(e.pointerId)){ if(E.draft && E.draft.t === 'curve' && e.pointerType === 'mouse'){ E.hover = toImg(cpt(e)); render(); } return; }
+  if(!E.ptrs.has(e.pointerId)){ if(E.draft && E.draft.t === 'curve' && e.pointerType === 'mouse'){ E.hover = toImg(cpt(e)); render(); } else if(e.pointerType === 'mouse') hoverAt(cpt(e)); return; }
   E.ptrs.set(e.pointerId, cpt(e));
   if(E.mode === 'pinch' && E.ptrs.size >= 2) movePinch();
   else if(E.mode === 'otrans'){ if(E.ptrs.size >= 2) moveObjGesture(); }
@@ -1434,13 +1501,14 @@ function startSingle(sp, ev){
   if(sel){
     for(const h of handles(sel, E.view.s)){
       if(Math.hypot(p.x-h.x, p.y-h.y) <= 24/E.view.s){
-        snap(); E.mode = 'handle'; E.hk = h.k; E.orig = clone(sel);
+        snap(); E.mode = 'handle'; E.hk = h.k; E.orig = clone(sel); E.h0 = {x:h.x, y:h.y};
         if(h.k === 'rot'){ const c = objCenter(sel); E.rotA0 = Math.atan2(p.y-c.y, p.x-c.x); }
         return;
       }
     }
   }
-  const o = (sel && hitArea(sel, p, tol*2)) ? sel : topHit(p, tol);
+  const mouse = ev && ev.pointerType === 'mouse', ttol = mouse ? 18/E.view.s : tol;
+  const o = (sel && hitArea(sel, p, ttol*1.5)) ? sel : pickAt(p, ttol, S.tool === 'select');
   if(o){ E.sel = o.id; E.mode = 'move'; E.orig = clone(o); render(); updateUI(); return; }
   if(S.tool === 'select'){
     E.sel = null;
@@ -1637,7 +1705,7 @@ function updateUI(){
   const o = selObj(), st = currentStyle();
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool));
   const textMode = isLabel(o) || S.tool === 'text' || S.tool === 'callout';
-  $('#textRow').hidden = !textMode; $('#chips').hidden = !textMode;
+  renderTrRow(o); $('#textRow').hidden = !textMode; $('#chips').hidden = !textMode;
   if(textMode){ if(document.activeElement !== txt) txt.value = isLabel(o) ? o.text : S.text; renderChips(); }
   document.querySelectorAll('#targetSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === S.style.target));
   const tgt = S.style.target, cur = tgt === 'fill' ? st.fill : st.color;
@@ -1652,8 +1720,9 @@ function updateUI(){
   const drafting = E.draft && E.draft.t === 'curve';
   $('#eUndo').disabled = !E.undo.length && !drafting; $('#eRedo').disabled = !E.redo.length; $('#eDel').disabled = !o && !E.multi;
   const pr = S.presets.find(p => p.id === S.activePreset);
-  const hints = {select:'Tap to select. Drag over empty space to select several objects. Two fingers or Shift+drag to move the photo.', curve:'Tap points one by one; the line curves through them.', callout:'Drag from the spot to where the label should sit.', text:'Tap to place the text.', pen:'Draw a route. It ends with an arrow tip; switch the tip off next to the dashed button.'};
-  const h = pr ? 'Symbol: ' + pr.label : (o ? (isLabel(o) ? 'Drag to move. Two fingers or the blue dot to turn. Double-tap to edit.' : 'Drag to move. Two fingers to turn and resize. Tap empty space to deselect.') : (hints[S.tool] || ''));
+  const hints = {select: matchMedia('(pointer:fine)').matches ? 'Click to select, drag to move. Drag over empty space to select several. Shift+drag moves the photo.' : 'Tap to select. Drag over empty space to select several objects. Two fingers or Shift+drag to move the photo.', curve:'Tap points one by one; the line curves through them.', callout:'Drag from the spot to where the label should sit.', text:'Tap to place the text.', pen:'Draw a route. It ends with an arrow tip; switch the tip off next to the dashed button.'};
+  const fine = matchMedia('(pointer:fine)').matches;
+  const h = pr ? 'Symbol: ' + pr.label : (o && fine ? 'Drag to move · dots resize · blue dot turns · keys: R turn, + − size, arrows nudge' : o ? (isLabel(o) ? 'Drag to move. Two fingers or the blue dot to turn. Double-tap to edit.' : 'Drag to move. Two fingers to turn and resize. Tap empty space to deselect.') : (hints[S.tool] || ''));
   const hs = drafting ? 'Tap the next point. Tap the last point again, or Finish, to end.' : E.multi ? `${E.multi.length} objects selected. Drag to move them together.` : (o && o.t === 'sign' ? 'Drag to move. Tap Sign to let the owner sign.' : h);
   $('#hint').hidden = !hs; $('#hintTxt').textContent = hs; $('#hintX').hidden = !pr || !!(o && o.t === 'sign'); $('#hintSign').hidden = !(o && o.t === 'sign'); $('#hintDone').hidden = !drafting;
 }
@@ -1686,6 +1755,27 @@ document.addEventListener('keydown', e => {
   if((e.key === 'Delete' || e.key === 'Backspace') && (selObj() || E.multi)){ e.preventDefault(); $('#eDel').click(); }
   if(e.key === 'Enter' && E.draft && E.draft.t === 'curve'){ e.preventDefault(); finishCurve(); }
   if(e.key === 'Escape'){ if(E.draft && E.draft.t === 'curve'){ E.draft = null; E.hover = null; } E.sel = null; E.multi = null; render(); updateUI(); }
+  if(e.ctrlKey || e.metaKey || e.altKey) { /* handled below */ }
+  else {
+    const k = e.key, objs = E.multi ? E.multi.map(id => E.anns.find(a => a.id === id)).filter(Boolean) : (selObj() ? [selObj()] : []);
+    if(k === 'v' || k === 'V'){ e.preventDefault(); if(E.draft && E.draft.t === 'curve') finishCurve(); setTool('select'); S.activePreset = null; saveMeta(); updateUI(); return; }
+    if(k === '0'){ e.preventDefault(); fit(); render(); return; }
+    if(objs.length){
+      const g = E.multi ? groupBox() : bbox(objs[0]), c = E.multi ? {x:g.x+g.w/2, y:g.y+g.h/2} : objCenter(objs[0]);
+      const st = (e.shiftKey ? 10 : 1)/E.view.s;
+      const mv = {ArrowLeft:[-st,0], ArrowRight:[st,0], ArrowUp:[0,-st], ArrowDown:[0,st]}[k];
+      let fn = null;
+      if(mv) fn = (a, o) => translate(a, o, mv[0], mv[1]);
+      else if(k === 'r' || k === 'R') { const da = (e.shiftKey ? -1 : 1)*Math.PI/12; fn = (a, o) => transformFrom(a, o, c, c, 1, da, true); }
+      else if(k === '+' || k === '=') fn = (a, o) => transformFrom(a, o, c, c, 1.1, 0, false);
+      else if(k === '-' || k === '_') fn = (a, o) => transformFrom(a, o, c, c, 1/1.1, 0, false);
+      if(fn){
+        e.preventDefault();
+        const t = performance.now(); if(!E.keyT || t - E.keyT > 600) snap(); E.keyT = t;
+        objs.forEach(a => fn(a, clone(a))); changed();
+      }
+    }
+  }
   if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a'){ e.preventDefault(); E.sel = null; E.multi = E.anns.length > 1 ? E.anns.map(a => a.id) : null; if(E.anns.length === 1) E.sel = E.anns[0].id; render(); updateUI(); }
   if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); e.shiftKey ? redo() : undo(); }
 });
@@ -2145,6 +2235,8 @@ async function exportDocPDF(){
   if(!window.jspdf){ toast('The PDF library didn’t load. Check your connection and reload.'); return; }
   await fontsReady();
   const jobs = docJobs(); busy(true, 'Building document…');
+  const prevL = LBL; LBL = S.doc.lang || 'nl';
+  const docPages = S.pages.map((p, i) => pageSec(p) !== 'none' ? i : -1).filter(i => i >= 0), miss = missingFor(LBL, docPages);
   try{
     const pdf = new window.jspdf.jsPDF({orientation:'p', unit:'mm', format:'a4', compress:true});
     for(let i = 0; i < jobs.length; i++){
@@ -2152,21 +2244,25 @@ async function exportDocPDF(){
       const c = await jobs[i](i+1); if(i) pdf.addPage();
       pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 210, 297); c.width = c.height = 1;
     }
-    const blob = pdf.output('blob'); busy(false);
+    const blob = pdf.output('blob'); busy(false); LBL = prevL;
+    if(miss.length) setTimeout(() => toast(`${miss.length} label${miss.length === 1 ? '' : 's'} had no ${LNAME[S.doc.lang]} and printed in the original text.`), 2800);
     await saveFile(`${fileBase()}-${String(S.doc.name || 'document').replace(/[^\p{L}\p{N}\- _]+/gu, '').trim().replace(/\s+/g, '-')}-site-survey-${S.doc.lang}.pdf`, blob);
   }catch(e){ busy(false); toast('Document export failed: ' + (e.message || e)); }
+  finally{ LBL = prevL; }
 }
 async function previewDoc(){
   await fontsReady();
   const jobs = docJobs(), imgs = [];
   busy(true, 'Rendering document…');
+  const prevL = LBL; LBL = S.doc.lang || 'nl';
   try{
     for(let i = 0; i < jobs.length; i++){
       busy(true, `Rendering page ${i+1} of ${jobs.length}…`);
       const c = await jobs[i](i+1), s = mkCanvas(900, 900*DH/DW); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 1;
       imgs.push(s.toDataURL('image/jpeg', 0.8));
     }
-  }catch(e){ busy(false); toast('Couldn’t render the document.'); return; }
+  }catch(e){ busy(false); LBL = prevL; toast('Couldn’t render the document.'); return; }
+  LBL = prevL;
   busy(false);
   openSheet('preview', `<div class="phead"><h2>Document preview</h2><button class="ib" data-close aria-label="Close">${svg('x')}</button></div>
     <p>${imgs.length} pages</p><div style="display:flex;flex-direction:column;gap:14px">${imgs.map(u => `<img src="${u}" alt="" style="width:100%;box-shadow:var(--shadow);background:#fff">`).join('')}</div>
@@ -2309,6 +2405,154 @@ $('#docLogoIn').onchange = async e => {
 };
 
 
+/* ---------- label translation ---------- */
+const PHRASE_SEED = [
+  ['Traject LSZH using the existing cable tray','Traject LSZH dans le chemin de câbles existant','Traject LSZH via de bestaande kabelgoot'],
+  ['Traject LSZH in the false ceiling','Traject LSZH dans le faux plafond','Traject LSZH in het vals plafond'],
+  ['Traject LSZH from the basement to the 2nd floor via the existing technical shaft','Traject LSZH du sous-sol au 2e étage via la gaine technique existante','Traject LSZH van de kelder naar de 2de verdieping via de bestaande technische schacht'],
+  ['Traject LSZH from +7 going to -1 floor','Traject LSZH du +7 vers l’étage -1','Traject LSZH van +7 naar verdieping -1'],
+  ['Drill a 16 mm hole to pass the LSZH, then seal it with fire-resistant paste.','Percez un trou de 16 mm pour faire passer le LSZH, puis refermez-le avec une pâte ignifuge.','Boor een gat van 16 mm om de LSZH door te voeren en dicht het daarna af met brandwerende pasta.'],
+  ['Existing Eurofiber building entry at level -1','Intro Eurofiber existant au niveau -1','Bestaande Eurofiber invoering op niveau -1'],
+  ['New BUDI to be placed here','Nouveau Budi à placer ici','Nieuwe BUDI hier te plaatsen'],
+  ['New Eurofiber BUDI to be placed here','Nouveau BUDI Eurofiber à placer ici','Hier nieuwe BUDI Eurofiber te plaatsen'],
+  ['Existing technical shaft on floor 0','La gaine technique existante au 0 étage','Bestaande technische schacht op verdieping 0'],
+  ['Place the ODF here','Placez ici l’ODF','Plaats hier de ODF'],
+  ['Server room on the 2nd floor','Salle des serveurs au 2e étage','Serverruimte op de 2de verdieping'],
+  ['Existing cable tray','Bac existant','Bestaande kabelgoot'],
+  ['Drilling through asphalt: PVC125mm – contents: 1xDB7','Perçage dans l’asphalte : PVC125mm – contenu : 1xDB7','Doorsteek in asfalt: PVC125mm – inhoud: 1xDB7'],
+  ['Place a new Eurofiber HH','Placez un nouveau HH Eurofiber','Plaats een nieuwe Eurofiber HH'],
+  ['Connect 1xDB7 with 1xDB2','Connectez 1xDB7 avec 1xDB2','Koppel 1xDB7 met 1xDB2'],
+  ['Existing route DB2','Tracé existant DB2','Bestaande traject DB2'],
+  ['New route DB7','Nouveau tracé DB7','Nieuwe traject DB7'],
+  ['Existing route DB7','Tracé existant DB7','Bestaande traject DB7'],
+  ['Route DB7','Tracé DB7','Traject DB7'],
+  ['Connect 1xDB2 with 1xDB7','Raccorder 1xDB2 avec 1xDB7','Te koppelen 1xDB2 met 1xDB7'],
+  ['Connect new 1xDB7 with existing 1xDB7','Raccorder le nouveau 1xDB7 avec le 1xDB7 existant','Te koppelen nieuwe 1xDB7 met bestaande 1xDB7'],
+  ['Crossing – PVC125mm – contents 1xDB7','Traversée – PVC125mm – contenu 1xDB7','Doorsteek – PVC125mm – inhoud 1xDB7'],
+  ['Client\'s Location','Emplacement du client','Locatie klant'],
+  ['Client\'s located at 7th floor','Le client se trouve au 7e étage','Klant bevindt zich op de 7de verdieping'],
+  ['Access to the New Server Room','Accès à la nouvelle salle des serveurs','Toegang tot de nieuwe serverruimte'],
+  ['New Server Room','Nouvelle salle des serveurs','Nieuwe serverruimte'],
+  ['New Rack to be placed by the client','Nouveau rack à placer par le client','Nieuw rack te plaatsen door de klant'],
+  ['To place here new ODF + CPE (Optic connected)','Placer ici le nouvel ODF + CPE (raccordé en fibre optique)','Hier nieuwe ODF + CPE te plaatsen (optisch aangesloten)'],
+  ['Cable Shaft at +7 Floor','Gaine de câbles à l’étage +7','Kabelschacht op verdieping +7'],
+  ['Cable Shaft at 0 Floor','Gaine de câbles à l’étage 0','Kabelschacht op verdieping 0'],
+  ['Cable Shaft going until -1 Floor','Gaine de câbles jusqu’à l’étage -1','Kabelschacht tot verdieping -1'],
+  ['Access to the Shaft at -1 TECH - Room','Accès à la gaine au local technique -1','Toegang tot de schacht in technische ruimte -1'],
+  ['Antenna location','Emplacement de l’antenne','Antennelocatie'],
+  ['Existing directional drilling','Forage dirigé existant','Bestaande gestuurde boring'],
+  ['New intro via wall drilling','Nouvelle introduction par forage du mur','Nieuwe invoering d.m.v. muurdoorboring'],
+  ['Access to intro location via garage door','Accès au lieu d’introduction via la porte de garage','Toegang naar invoerlocatie via garagepoort'],
+];
+const LLANGS = ['en','fr','nl'], LNAME = {en:'English', fr:'French', nl:'Dutch'};
+let LBL = 'en';
+const pnorm = t => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+let phraseIdx = new Map();
+function reindexPhrases(){ phraseIdx = new Map(); (S.phrases || []).forEach(e => LLANGS.forEach(l => { const k = pnorm(e[l]); if(k && !phraseIdx.has(k)) phraseIdx.set(k, e); })); }
+const findPhrase = t => phraseIdx.get(pnorm(t)) || null;
+function lt(t){ if(!t) return t; const e = findPhrase(t); return (e && e[LBL]) ? e[LBL] : t; }
+function seedPhrases(){
+  S.phrases = S.phrases || []; S.phraseSeed = S.phraseSeed || 0;
+  if(S.phraseSeed < 1){ reindexPhrases(); PHRASE_SEED.forEach(([en, fr, nl]) => { if(!findPhrase(en) && !findPhrase(fr) && !findPhrase(nl)){ S.phrases.push({en, fr, nl, auto:false}); reindexPhrases(); } }); S.phraseSeed = 1; }
+  reindexPhrases();
+}
+const trBusy = new Map();
+async function gTranslate(text, target){
+  const r = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(S.gKey), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q:text, target, format:'text'})});
+  let j = {}; try{ j = await r.json(); }catch(_){}
+  if(!r.ok) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+  const t = j.data.translations[0]; return {text:t.translatedText, src:t.detectedSourceLanguage};
+}
+let trErrShown = false;
+function queueTr(text){
+  const t = String(text || '').trim(); if(!t) return Promise.resolve(null);
+  const have = findPhrase(t); if(have && LLANGS.every(l => have[l])) return Promise.resolve(have);
+  if(!S.gKey) return Promise.resolve(have);
+  const k = pnorm(t); if(trBusy.has(k)) return trBusy.get(k);
+  const job = (async () => {
+    try{
+      const e = have || {en:'', fr:'', nl:'', auto:true};
+      if(!have){ const en = await gTranslate(t, 'en'); const src = LLANGS.includes(en.src) ? en.src : 'en'; e[src] = t; if(src !== 'en') e.en = en.text; }
+      for(const l of LLANGS) if(!e[l]) e[l] = (await gTranslate(e.en || t, l)).text;
+      if(!have){ S.phrases.push(e); }
+      reindexPhrases(); saveMeta(); trErrShown = false;
+      if(E.rec){ render(); updateUI(); }
+      return e;
+    }catch(err){ if(!trErrShown){ trErrShown = true; toast('Translation failed: ' + (err.message || err)); } return have; }
+    finally{ trBusy.delete(k); }
+  })();
+  trBusy.set(k, job); return job;
+}
+function labelTexts(pageIdxs){
+  const out = new Set();
+  pageIdxs.forEach(i => (S.pages[i] ? S.pages[i].photos : []).forEach(id => { const r = photos.get(id); r && (r.anns || []).forEach(a => { if((a.t === 'text' || a.t === 'callout') && a.text) out.add(a.text); }); }));
+  return [...out];
+}
+function missingFor(lang, pageIdxs){ if(lang === 'en') return []; return labelTexts(pageIdxs).filter(t => { const e = findPhrase(t); return !(e && e[lang]); }); }
+async function translateMissing(pageIdxs){
+  const all = [...labelTexts(pageIdxs || S.pages.map((_, i) => i)), ...S.presets.filter(p => p.label && p.kind !== 'sign').map(p => p.label)];
+  const todo = all.filter(t => { const e = findPhrase(t); return !(e && LLANGS.every(l => e[l])); });
+  if(!todo.length){ toast('All labels already have French and Dutch.'); return; }
+  if(!S.gKey){ toast(`${todo.length} label${todo.length === 1 ? '' : 's'} need a translation. Add your Google key in Settings first.`); return; }
+  for(let i = 0; i < todo.length; i++){ busy(true, `Translating ${i+1} of ${todo.length}…`); await queueTr(todo[i]); }
+  busy(false); const left = todo.filter(t => { const e = findPhrase(t); return !(e && LLANGS.every(l => e[l])); }).length;
+  toast(left ? `${left} label${left === 1 ? '' : 's'} could not be translated.` : `Translated ${todo.length} label${todo.length === 1 ? '' : 's'}. Check them in the phrase book.`);
+}
+function editPhrase(text, after){
+  const e0 = findPhrase(text), e = e0 || {en:text, fr:'', nl:'', auto:false};
+  openSheet('sheet', `<div class="phead"><h2>Translations</h2><button class="ib" data-close aria-label="Close">${svg('x')}</button></div>
+    ${e.auto ? '<p class="trwarn">Machine translation, not checked yet. Correct it if needed, then save.</p>' : '<p>Saved in your phrase book and reused everywhere this text appears.</p>'}
+    ${LLANGS.map(l => `<label class="trl" for="pe-${l}">${LNAME[l]}</label><textarea class="tri" id="pe-${l}" rows="2">${esc(e[l] || '')}</textarea>`).join('')}
+    <div class="actions">${S.gKey ? '<button class="btn ghost" data-auto>Translate again</button>' : ''}<span style="flex:1"></span><button class="btn primary" data-save>Save</button></div>`, p => {
+    p.querySelector('[data-close]').onclick = () => closeSheet('sheet');
+    p.querySelector('[data-save]').onclick = () => {
+      LLANGS.forEach(l => e[l] = p.querySelector('#pe-' + l).value.trim()); e.auto = false;
+      if(!e0) S.phrases.push(e); reindexPhrases(); saveMeta(); closeSheet('sheet'); if(E.rec){ render(); updateUI(); } after && after(); toast('Translation saved');
+    };
+    const au = p.querySelector('[data-auto]'); if(au) au.onclick = async () => {
+      busy(true, 'Translating…');
+      try{ const base = p.querySelector('#pe-en').value.trim() || text; for(const l of ['fr','nl']) p.querySelector('#pe-' + l).value = (await gTranslate(base, l)).text; }catch(err){ toast('Translation failed: ' + (err.message || err)); }
+      busy(false);
+    };
+  });
+}
+function openPhrases(){
+  let q = '';
+  const draw = () => {
+    const list = (S.phrases || []).map((e, i) => ({e, i})).filter(({e}) => !q || LLANGS.some(l => pnorm(e[l]).includes(q))).sort((a, b) => (b.e.auto ? 1 : 0) - (a.e.auto ? 1 : 0));
+    const unchecked = (S.phrases || []).filter(e => e.auto).length;
+    openSheet('sheet', `<div class="phead"><h2>Phrase book</h2><button class="ib" data-close aria-label="Close">${svg('x')}</button></div>
+      <p>${S.phrases.length} phrases${unchecked ? `, <b>${unchecked} not checked yet</b> (shown first)` : ''}. Tap one to correct it.</p>
+      <input class="trsearch" placeholder="Search" value="${esc(q)}" aria-label="Search phrases">
+      <div class="plist">${list.map(({e, i}) => `<div class="prow trrowp" role="button" tabindex="0" data-i="${i}"><span class="lbl"><b>${esc(e.en || '–')}</b><br><span class="trsub">FR: ${esc(e.fr || '–')}</span><br><span class="trsub">NL: ${esc(e.nl || '–')}</span></span>${e.auto ? '<span class="trbadge">Check</span>' : ''}<button class="x" data-rm="${i}" aria-label="Delete phrase">${svg('trash')}</button></div>`).join('')}</div>
+      <div class="actions"><button class="btn ghost" data-new>${svg('plus')}New phrase</button><button class="btn ghost" data-miss>Translate missing labels</button></div>`, p => {
+      p.querySelector('[data-close]').onclick = () => closeSheet('sheet');
+      const si = p.querySelector('.trsearch'); si.oninput = () => { q = pnorm(si.value); const pos = si.selectionStart; draw(); const n = $('#sheet .trsearch'); n.focus(); n.setSelectionRange(pos, pos); };
+      p.querySelectorAll('[data-rm]').forEach(b => b.onclick = ev => { ev.stopPropagation(); S.phrases.splice(+b.dataset.rm, 1); reindexPhrases(); saveMeta(); draw(); });
+      p.querySelectorAll('.prow[data-i]').forEach(r => { const go = () => { const e = S.phrases[+r.dataset.i]; editPhrase(e.en || e.fr || e.nl, draw); }; r.onclick = go; r.onkeydown = ev => { if(ev.key === 'Enter'){ ev.preventDefault(); go(); } }; });
+      p.querySelector('[data-new]').onclick = async () => { const t = await askText('English text', '', 'Next'); if(t) editPhrase(t, draw); else draw(); };
+      p.querySelector('[data-miss]').onclick = async () => { closeSheet('sheet'); await translateMissing(); openPhrases(); };
+    });
+  };
+  draw();
+}
+function renderTrRow(o){
+  const row = $('#trRow'); if(!row) return;
+  if(!(o && (o.t === 'text' || o.t === 'callout') && o.text)){ row.hidden = true; return; }
+  const e = findPhrase(o.text), busyNow = trBusy.has(pnorm(o.text));
+  const show = l => e && e[l] ? esc(e[l]) : '<i>missing</i>';
+  row.hidden = false;
+  row.innerHTML = busyNow ? '<span class="trsub">Translating…</span>' :
+    `<span class="trline"><b>FR</b> ${show('fr')}</span><span class="trline"><b>NL</b> ${show('nl')}</span>${e && e.auto ? '<span class="trbadge">Check</span>' : ''}<button class="btn ghost small" id="trEdit">${e ? 'Edit' : 'Add'}</button>`;
+  const b = row.querySelector('#trEdit'); if(b) b.onclick = () => editPhrase(o.text);
+}
+async function refreshThumbs(){
+  const ids = flatIds().filter(id => { const r = photos.get(id); return r && (r.anns || []).some(a => a.t === 'text' || a.t === 'callout'); });
+  for(const id of ids){ const r = photos.get(id); try{ r.thumb = (await composite(r, 520)).toDataURL('image/jpeg', 0.75); if(r.blob) await store.put('photos', r); }catch(_){} }
+  renderHome();
+}
+function setLblLang(l){ S.lblLang = l; LBL = l; saveMeta(); renderHome(); refreshThumbs(); const miss = missingFor(l, S.pages.map((_, i) => i)); if(miss.length) toast(`${miss.length} label${miss.length === 1 ? ' has' : 's have'} no ${LNAME[l]} yet and show${miss.length === 1 ? 's' : ''} in the original text.`); }
+
 /* ---------- login ---------- */
 const AUTH_HASH = '786e17972a98116ea02588d6928d2c054301699b291bb2457e7318867e498e10';
 const AUTH_KEY = 'ss-auth-v1';
@@ -2357,6 +2601,7 @@ function logout(){ try{ localStorage.removeItem(AUTH_KEY); }catch(e){} location.
   }
   if(S.docLogo === undefined) S.docLogo = DEFAULT_DOC_LOGO;
   normDocs();
+  seedPhrases(); LBL = S.lblLang || 'en';
   for(const d of S.docs) for(const sl of DOC_SLOTS){ const k = dk(sl, d.id); try{ const r = await store.get('photos', k); if(r) docRecs.set(k, r); }catch(e){} }
   saveMeta();
   for(const pg of S.pages){
