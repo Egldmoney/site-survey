@@ -93,9 +93,10 @@ body.dragging{overflow:hidden;touch-action:none}
 .tb.primary{background:var(--yellow);color:#1A1D20;padding:0 12px}
 #stage{flex:1;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-#hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:calc(100% - 20px);background:rgba(20,22,24,.82);color:#fff;font-size:14px;padding:6px 8px 6px 12px;border-radius:999px;display:flex;align-items:center;gap:6px;pointer-events:auto}
+#hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);max-width:calc(100% - 20px);background:rgba(20,22,24,.82);color:#fff;font-size:14px;padding:6px 8px 6px 12px;border-radius:999px;display:flex;align-items:center;gap:6px;pointer-events:none;transition:opacity .4s}
 #hint span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hint button{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.15);flex:none}
+#hint.fade{opacity:0}
+#hint button{pointer-events:auto;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.15);flex:none}
 #hint button svg{width:16px;height:16px}
 #hint .hsign{width:auto;height:28px;border-radius:999px;padding:0 12px;background:var(--yellow);color:#1A1D20;font-weight:700}
 .ebottom{background:var(--panel);border-top:1px solid var(--line)}
@@ -270,7 +271,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.18</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.19</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -1736,7 +1737,9 @@ function updateUI(){
   const fine = matchMedia('(pointer:fine)').matches;
   const h = pr ? 'Symbol: ' + pr.label : (o && fine ? 'Drag to move · dots resize · blue dot turns · keys: R turn, + − size, arrows nudge' : o ? (isLabel(o) ? 'Drag to move. Two fingers or the blue dot to turn. Double-tap to edit.' : 'Drag to move. Two fingers to turn and resize. Tap empty space to deselect.') : (hints[S.tool] || ''));
   const hs = drafting ? 'Tap the next point. Tap the last point again, or Finish, to end.' : E.multi ? `${E.multi.length} objects selected. Drag to move them together.` : (o && o.t === 'sign' ? 'Drag to move. Tap Sign to let the owner sign.' : h);
-  $('#hint').hidden = !hs; $('#hintTxt').textContent = hs; $('#hintX').hidden = !pr || !!(o && o.t === 'sign'); $('#hintSign').hidden = !(o && o.t === 'sign'); $('#hintDone').hidden = !drafting;
+  const sticky = drafting || !!(o && o.t === 'sign') || !!pr, hEl = $('#hint');
+  if(hs !== E.hintLast || sticky !== E.hintSticky){ E.hintLast = hs; E.hintSticky = sticky; hEl.classList.remove('fade'); clearTimeout(E.hintT); if(!sticky) E.hintT = setTimeout(() => hEl.classList.add('fade'), 3500); }
+  hEl.hidden = !hs; $('#hintTxt').textContent = hs; $('#hintX').hidden = !pr || !!(o && o.t === 'sign'); $('#hintSign').hidden = !(o && o.t === 'sign'); $('#hintDone').hidden = !drafting;
 }
 $('#hintX').onclick = () => { S.activePreset = null; saveMeta(); updateUI(); };
 $('#hintDone').onclick = () => finishCurve();
