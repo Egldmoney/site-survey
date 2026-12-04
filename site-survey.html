@@ -58,6 +58,11 @@ svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .cell img{pointer-events:none;-webkit-user-drag:none}
 .cell.dragsrc{opacity:.35}
 .cell.droptgt{outline:4px solid var(--yellow);outline-offset:-4px}
+.sheet.droppg{outline:4px dashed var(--yellow);outline-offset:4px}
+.cell.splitpick{outline:3px dashed var(--yellow);outline-offset:-3px}
+.cell.splitpick::after{content:"Start new page here";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--yellow);color:#1A1D20;font:700 12px Barlow,sans-serif;padding:4px 8px;border-radius:999px;white-space:nowrap;pointer-events:none}
+.splitbar{flex-basis:100%;display:flex;align-items:center;gap:8px;background:rgba(255,210,31,.25);border-radius:10px;padding:6px 10px;font-size:14px;font-weight:600}
+.splitbar span{flex:1}
 #dragGhost{position:fixed;z-index:80;pointer-events:none;width:120px;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35);transform:translate(-50%,-50%) rotate(-3deg);opacity:.92;background:#fff}
 #dragGhost img{display:block;width:100%}
 body.dragging{overflow:hidden;touch-action:none}
@@ -271,7 +276,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.20</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.21</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -957,6 +962,18 @@ $('#galIn').onchange = async e => {
 
 /* ---------- home ---------- */
 $('#projName').oninput = e => { S.project.name = e.target.value; saveMeta(); };
+let SPLIT = null;
+function splitPage(pi, j){
+  const pg = S.pages[pi]; if(!pg || j <= 0 || j >= pg.photos.length) return;
+  const moved = pg.photos.splice(j);
+  let title = nextTitle(pg.title); if(S.pages.some(p => p.title === title)) title = (pg.title || '').replace(/:?\s*$/, '') + ' (2):';
+  const np = newPage(title); np.layout = pg.layout; np.fit = pg.fit; np.photos = moved; if(pg.sec) np.sec = pg.sec;
+  S.pages.splice(pi+1, 0, np);
+  (S.docs || []).forEach(d => { if(d.sel && d.sel[pg.id]) d.sel[np.id] = d.sel[pg.id]; });
+  saveMeta(); renderHome();
+  toast(`Moved ${moved.length} photo${moved.length === 1 ? '' : 's'} to a new page. Tap its title to rename it.`);
+  setTimeout(() => { const el = document.querySelector(`.page[data-pi="${pi+1}"]`); el && el.scrollIntoView({behavior:'smooth', block:'center'}); }, 50);
+}
 function renderHome(){
   document.querySelectorAll('#lblSeg button').forEach(b => b.classList.toggle('on', b.dataset.l === (S.lblLang || 'en')));
   $('#projName').value = S.project.name;
@@ -967,7 +984,7 @@ function renderHome(){
       const r = photos.get(id), c = cells[j];
       let st = '';
       if(r && pg.fit === 'fill'){ const k = cropRect(r, c); st = ` style="object-fit:cover;object-position:${r.w > k.w+0.5 ? (k.x/(r.w-k.w)*100).toFixed(1) : 50}% ${r.h > k.h+0.5 ? (k.y/(r.h-k.h)*100).toFixed(1) : 50}%"`; }
-      return `<button class="cell" data-photo="${id}" aria-label="Edit photo ${j+1}" style="left:${pct(c.x,PW)};top:${pct(c.y,PH)};width:${pct(c.w,PW)};height:${pct(c.h,PH)}">${r ? `<img src="${r.thumb}" alt=""${st}>` : ''}</button>`;
+      return `<button class="cell${SPLIT === pi && j > 0 ? ' splitpick' : ''}" data-photo="${id}" data-j="${j}" aria-label="Edit photo ${j+1}" style="left:${pct(c.x,PW)};top:${pct(c.y,PH)};width:${pct(c.w,PW)};height:${pct(c.h,PH)}">${r ? `<img src="${r.thumb}" alt=""${st}>` : ''}</button>`;
     }).join('');
     const legHtml = leg ? `<div class="legph" style="left:${pct(leg.x,PW)};top:${pct(leg.y,PH)};width:${pct(leg.w,PW)};height:${pct(leg.h,PH)}">${leg.items.map(() => '<i></i>').join('')}</div>` : '';
     const n = pg.photos.length;
@@ -984,19 +1001,23 @@ function renderHome(){
         <div class="seg" role="group" aria-label="Photo size"><button data-fit="fit" class="${pg.fit!=='fill'?'on':''}">Fit</button><button data-fit="fill" class="${pg.fit==='fill'?'on':''}">Fill</button></div>
         ${n < 6 ? `<button class="btn ghost small" data-add>${svg('plus')}Photo</button>` : ''}
         ${n ? `<button class="btn ghost small" data-pv>Preview</button>` : ''}
+        ${n >= 2 && SPLIT !== pi ? `<button class="btn ghost small" data-split>Split</button>` : ''}
         ${(n || S.pages.length > 1) ? `<button class="btn small danger" data-rm aria-label="Delete page ${pi+1}">${svg('trash')}Delete</button>` : ''}
         <span class="count">${n} of 6</span>
+        ${SPLIT === pi ? '<div class="splitbar"><span>Tap the photo that should start the new page.</span><button class="btn ghost small" data-splitx>Cancel</button></div>' : ''}
       </div>
     </section>`;
   }).join('');
   $('#pages').querySelectorAll('.page').forEach(sec => {
     const pi = +sec.dataset.pi, pg = S.pages[pi];
     sec.querySelector('.ttl').oninput = e => { pg.title = e.target.value; saveMeta(); };
-    sec.querySelectorAll('[data-photo]').forEach(b => { b.onclick = e => { if(DRAG.justDropped){ e.preventDefault(); return; } openEditor(b.dataset.photo); }; b.addEventListener('pointerdown', dragStart); b.addEventListener('contextmenu', e => e.preventDefault()); b.draggable = false; });
+    sec.querySelectorAll('[data-photo]').forEach(b => { b.onclick = e => { if(DRAG.justDropped){ e.preventDefault(); return; } if(SPLIT !== null){ const j = +b.dataset.j; if(SPLIT === pi && j > 0){ SPLIT = null; splitPage(pi, j); } else { SPLIT = null; renderHome(); } return; } openEditor(b.dataset.photo); }; b.addEventListener('pointerdown', dragStart); b.addEventListener('contextmenu', e => e.preventDefault()); b.draggable = false; });
     sec.querySelectorAll('[data-layout]').forEach(b => b.onclick = () => { pg.layout = b.dataset.layout; saveMeta(); renderHome(); });
     sec.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => { pg.fit = b.dataset.fit; saveMeta(); renderHome(); });
     const add = sec.querySelector('[data-add]'); if(add) add.onclick = () => openCam(pi);
     const pv = sec.querySelector('[data-pv]'); if(pv) pv.onclick = () => openPreview(pi);
+    const sp = sec.querySelector('[data-split]'); if(sp) sp.onclick = () => { SPLIT = pi; renderHome(); };
+    const spx = sec.querySelector('[data-splitx]'); if(spx) spx.onclick = () => { SPLIT = null; renderHome(); };
     const rm = sec.querySelector('[data-rm]'); if(rm) rm.onclick = () => deletePage(pi);
   });
 }
@@ -1046,14 +1067,22 @@ function dragMove(e){
   const el = document.elementFromPoint(e.clientX, e.clientY), c = el && el.closest && el.closest('.cell[data-photo]');
   const t = c && c.dataset.photo !== DRAG.id ? c : null;
   if(t !== DRAG.tgt){ if(DRAG.tgt) DRAG.tgt.classList.remove('droptgt'); DRAG.tgt = t; if(t) t.classList.add('droptgt'); }
+  let pgEl = null;
+  if(!t && el && el.closest){ const sec = el.closest('.page[data-pi]'), la = locate(DRAG.id); if(sec && la && +sec.dataset.pi !== la.pi && S.pages[+sec.dataset.pi].photos.length < 6) pgEl = sec.querySelector('.sheet'); }
+  if(pgEl !== DRAG.pgEl){ if(DRAG.pgEl) DRAG.pgEl.classList.remove('droppg'); DRAG.pgEl = pgEl; if(pgEl) pgEl.classList.add('droppg'); }
   const m = 70; if(e.clientY < m) window.scrollBy(0, -14); else if(e.clientY > window.innerHeight-m) window.scrollBy(0, 14);
 }
 function dragEnd(e){
   if(e.pointerId !== DRAG.pid) return;
-  const was = DRAG.on, a = DRAG.id, b = DRAG.tgt && DRAG.tgt.dataset.photo;
+  const was = DRAG.on, a = DRAG.id, b = DRAG.tgt && DRAG.tgt.dataset.photo, tp = DRAG.pgEl ? +DRAG.pgEl.closest('.page').dataset.pi : null;
   dragCleanup();
   if(!was) return;
   DRAG.justDropped = true; setTimeout(() => DRAG.justDropped = false, 350);
+  if(!b && tp !== null){
+    const la = locate(a); if(!la || !S.pages[tp] || S.pages[tp].photos.length >= 6) return;
+    S.pages[la.pi].photos.splice(la.j, 1); S.pages[tp].photos.push(a);
+    saveMeta(); renderHome(); toast(`Photo moved to page ${tp+1}`); return;
+  }
   if(!b) return;
   const la = locate(a), lb = locate(b); if(!la || !lb) return;
   S.pages[la.pi].photos[la.j] = b; S.pages[lb.pi].photos[lb.j] = a;
@@ -1065,6 +1094,7 @@ function dragCleanup(){
   window.removeEventListener('pointermove', dragMove); window.removeEventListener('pointerup', dragEnd); window.removeEventListener('pointercancel', dragCancel);
   if(DRAG.ghost) DRAG.ghost.remove(); DRAG.ghost = null;
   if(DRAG.tgt) DRAG.tgt.classList.remove('droptgt'); DRAG.tgt = null;
+  if(DRAG.pgEl) DRAG.pgEl.classList.remove('droppg'); DRAG.pgEl = null;
   if(DRAG.src) DRAG.src.classList.remove('dragsrc');
   document.body.classList.remove('dragging'); DRAG.on = false;
 }
@@ -1826,6 +1856,7 @@ $('#eMore').onclick = () => {
     <div class="phead"><h2>This photo</h2><button class="ib" data-close aria-label="Close">${svg('x')}</button></div>
     <div class="plist">
       <button class="prow" data-copy ${prev ? '' : 'disabled style="opacity:.4"'}>${svg('copy')}<span class="lbl">Copy annotations from the previous photo</span></button>
+      <button class="prow" data-splithere ${(locate(E.rec.id) || {j:0}).j > 0 ? '' : 'disabled style="opacity:.4"'}>${svg('plus')}<span class="lbl">Start a new page from this photo (this one and the ones after it move)</span></button>
       <button class="prow" data-retake>${svg('camera')}<span class="lbl">Retake photo (annotations stay)</span></button>
       <button class="prow" data-repl>${svg('gallery')}<span class="lbl">Replace with a photo from the gallery (annotations stay)</span></button>
       <button class="prow" data-fit>${svg('select')}<span class="lbl">Fit photo to screen</span></button>
@@ -1833,6 +1864,7 @@ $('#eMore').onclick = () => {
     </div>`, p => {
       p.querySelector('[data-close]').onclick = () => closeSheet('sheet');
       p.querySelector('[data-fit]').onclick = () => { fit(); render(); closeSheet('sheet'); };
+      p.querySelector('[data-splithere]').onclick = async () => { const loc = locate(E.rec.id); if(!loc || loc.j === 0) return; closeSheet('sheet'); await closeEditor(); splitPage(loc.pi, loc.j); };
       p.querySelector('[data-retake]').onclick = async () => { closeSheet('sheet'); await saveEditor(); replaceId = E.rec.id; const loc = locate(E.rec.id); openCam(loc ? loc.pi : null); };
       p.querySelector('[data-repl]').onclick = async () => { closeSheet('sheet'); await saveEditor(); replaceId = E.rec.id; $('#repIn').click(); };
       p.querySelector('[data-copy]').onclick = () => {
