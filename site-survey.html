@@ -271,7 +271,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.19</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.20</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -514,9 +514,31 @@ function wrap(ctx, text, maxW){
   });
   return out;
 }
+const balCache = new Map();
+function balancedWrap(ctx, text, maxW, size){
+  const t = String(text || ' ');
+  const key = ctx.font + '|' + Math.round(maxW) + '|' + t;
+  if(balCache.has(key)) return balCache.get(key);
+  let out;
+  if(t.includes('\n')) out = wrap(ctx, t, maxW);
+  else {
+    const greedy = wrap(ctx, t, maxW), full = ctx.measureText(t).width, words = t.split(/\s+/).filter(Boolean).length;
+    let n = greedy.length, lim = maxW;
+    if(n === 1 && words >= 3 && full > size*11) n = 2;
+    if(n === 3 && wrap(ctx, t, maxW*1.45).length === 2){ n = 2; lim = maxW*1.45; }
+    if(n === 1) out = greedy;
+    else {
+      let lo = full/n, hi = Math.max(lim, full/n), best = n === greedy.length ? maxW : (lim > maxW ? lim : full);
+      for(let i = 0; i < 16; i++){ const mid = (lo+hi)/2; if(wrap(ctx, t, mid).length <= n){ best = mid; hi = mid; } else lo = mid; }
+      out = wrap(ctx, t, best);
+    }
+  }
+  if(balCache.size > 600) balCache.clear();
+  balCache.set(key, out); return out;
+}
 function labelBox(a){
   mctx.font = FONT(a.size);
-  const lines = wrap(mctx, lt(a.text), a.maxW);
+  const lines = balancedWrap(mctx, lt(a.text), a.maxW, a.size);
   const pad = a.size*0.4, lh = a.size*1.22;
   let tw = 0; lines.forEach(l => tw = Math.max(tw, mctx.measureText(l).width));
   return {x:a.x, y:a.y, w:tw+pad*2, h:lines.length*lh+pad*1.3, lines, pad, lh};
@@ -616,7 +638,8 @@ function drawAnn(ctx, a){
     const bx = -b.w/2, by = -b.h/2;
     ctx.setLineDash([]); ctx.fillStyle = '#fff'; ctx.fillRect(bx, by, b.w, b.h);
     ctx.fillStyle = '#111'; ctx.font = FONT(a.size); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
-    b.lines.forEach((l, i) => ctx.fillText(l, bx+b.pad, by+b.pad*0.65+i*b.lh+(b.lh-a.size)/2));
+    ctx.textAlign = 'center';
+    b.lines.forEach((l, i) => ctx.fillText(l, 0, by+b.pad*0.65+i*b.lh+(b.lh-a.size)/2));
   }
   ctx.restore();
 }
