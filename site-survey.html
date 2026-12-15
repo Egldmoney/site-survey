@@ -279,7 +279,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.22</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.23</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -2300,7 +2300,9 @@ async function dLegend(n){
 }
 const secName = k => String(((S.doc && S.doc.secNames) || {})[k] || '').trim();
 const secLabel = k => secName(k) || (k === 'ext' ? 'Outdoor' : 'Indoor');
-const annexTitle = key => { const k = key === 'annex2' ? 'ext' : 'int', nm = secName(k); return nm ? `${tr(key + 'n')} – ${lt(nm)}` : tr(key); };
+const ROUTE_DEF = {ext:['Buitentracé','Tracé extérieur','Outdoor route'], int:['Binnentracé','Tracé intérieur','Indoor route']};
+const secOrder = () => (S.doc && S.doc.order === 'int') ? ['int', 'ext'] : ['ext', 'int'];
+const annexTitle = key => { const k = key === 'annex2' ? 'ext' : 'int', nm = secName(k), num = secOrder().indexOf(k) === 0 ? 'annex2n' : 'annex3n'; return `${tr(num)} – ${nm ? lt(nm) : ROUTE_DEF[k][LI()]}`; };
 async function renameSec(k){
   const t = await askText(`Name for “${k === 'ext' ? 'Outdoor' : 'Indoor'}” (leave empty for the standard name)`, secName(k), 'Save');
   if(t === null) return;
@@ -2310,8 +2312,7 @@ async function renameSec(k){
 const pageSec = pg => (S.doc.sel || {})[pg.id] || (S.docs.length > 1 ? 'none' : (pg.sec || 'ext'));
 function docJobs(){
   const jobs = [dPage1, dPage2, dPage3, dPage4];
-  S.pages.filter(p => pageSec(p) === 'ext' && p.photos.length).forEach(pg => jobs.push(n => dTrace(n, pg, 'annex2')));
-  S.pages.filter(p => pageSec(p) === 'int' && p.photos.length).forEach(pg => jobs.push(n => dTrace(n, pg, 'annex3')));
+  secOrder().forEach(k => S.pages.filter(p => pageSec(p) === k && p.photos.length).forEach(pg => jobs.push(n => dTrace(n, pg, k === 'ext' ? 'annex2' : 'annex3'))));
   jobs.push(dLegend);
   return jobs;
 }
@@ -2417,6 +2418,7 @@ function renderDocForm(){
     </div>
     <div class="dcard"><h3>Pages in this document</h3>
     <p class="dnote" style="margin:0 0 10px">${esc(secLabel('ext'))} pages go into ${esc(annexTitle('annex2'))} (<b>${ext}</b>), ${esc(secLabel('int'))} pages into ${esc(annexTitle('annex3'))} (<b>${int}</b>). Skip leaves a page out of this document only; the photos stay in the project.</p>
+    <div class="dsecn"><span class="trsub">Order in document</span><span class="seg" id="dOrder" role="group" aria-label="Order in document"><button data-o="ext" class="${secOrder()[0] === 'ext' ? 'on' : ''}">${esc(secLabel('ext'))} first</button><button data-o="int" class="${secOrder()[0] === 'int' ? 'on' : ''}">${esc(secLabel('int'))} first</button></span></div>
     <div class="dsecn"><span class="trsub">Section names</span><button class="btn ghost small" data-secren="ext">${svg('edit')}${esc(secLabel('ext'))}</button><button class="btn ghost small" data-secren="int">${svg('edit')}${esc(secLabel('int'))}</button><span class="trsub">Tap a name to change it, or tap an already selected option below.</span></div>
     ${S.pages.map((pg, i) => { const v = pageSec(pg), th = pg.photos.slice(0, 3).map(id => photos.get(id)).filter(Boolean).map(r => `<img src="${r.thumb}" alt="">`).join('');
       return `<div class="dpage"><div class="dth">${th || '<span>Empty</span>'}</div><div class="dpt"><b>${esc(pg.title || 'Page '+(i+1))}</b><span>Page ${i+1}, ${pg.photos.length} photo${pg.photos.length === 1 ? '' : 's'}</span></div>
@@ -2439,6 +2441,7 @@ function renderDocForm(){
   form.querySelector('[data-logo]').onclick = () => $('#docLogoIn').click();
   const nl = form.querySelector('[data-nologo]'); if(nl) nl.onclick = () => { S.docLogo = null; saveMeta(); renderDocForm(); };
   form.querySelectorAll('[data-secren]').forEach(b => b.onclick = () => renameSec(b.dataset.secren));
+  form.querySelector('#dOrder').onclick = e => { const b = e.target.closest('[data-o]'); if(!b) return; S.doc.order = b.dataset.o; saveMeta(); keepScroll(renderDocForm); toast(`${secLabel(b.dataset.o)} pages now come first, as ${tr('annex2n')}.`); };
   form.querySelectorAll('[data-pg]').forEach(sg => sg.onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; if(b.classList.contains('on') && b.dataset.v !== 'none'){ renameSec(b.dataset.v); return; } S.doc.sel = S.doc.sel || {}; S.doc.sel[sg.dataset.pg] = b.dataset.v; saveMeta(); keepScroll(renderDocForm); });
   form.querySelector('#dSel').onchange = e => { setDoc(+e.target.value); saveMeta(); renderDocForm(); $('#docv .dbody').scrollTop = 0; };
   form.querySelector('[data-dnew]').onclick = newDoc;
