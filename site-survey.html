@@ -201,6 +201,9 @@ body.dragging{overflow:hidden;touch-action:none}
 .tri{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--raise);color:var(--ink);resize:vertical}
 .trsearch{width:100%;height:40px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--raise);color:var(--ink);margin-bottom:10px}
 .trrowp .lbl{line-height:1.35}
+.dsecn{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 10px}
+.dsecn .btn svg.i{width:16px;height:16px}
+.dpage .seg button{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .pick img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block}
 /* Login */
@@ -276,7 +279,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.21</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.22</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -367,6 +370,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ICON = {
   select:'<path d="M5 3l14 8-6 2-2 6z"/>',
   pen:'<path d="M3 17c3-6 6 4 9-2s5-6 9-4"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   curve:'<path d="M4 18C8 6 14 20 20 7"/><circle cx="4" cy="18" r="1.7"/><circle cx="12" cy="13" r="1.7"/><circle cx="20" cy="7" r="1.7"/>',
   penarrow:'<path d="M3 19c2-6 6-1 8-6s4-6 9-7"/><path d="M15 5.5 20 6l-1.5 4.8"/>',
   arrow:'<path d="M4 20 19 5"/><path d="M10 5h9v9"/>',
@@ -2006,6 +2010,7 @@ const DT = {
   annex1:['Bijlage 1','Annexe 1','Appendix 1'], traceRoute:['Tracé verloop','Déroulement du tracé','Route layout'],
   annex2:['Bijlage 2 – Buitentracé','Annexe 2 – Tracé extérieur','Appendix 2 – Outdoor route'],
   annex3:['Bijlage 3 – Binnentracé','Annexe 3 – Tracé intérieur','Appendix 3 – Indoor route'],
+  annex2n:['Bijlage 2','Annexe 2','Appendix 2'], annex3n:['Bijlage 3','Annexe 3','Appendix 3'],
   legend:['Legenda','Légende','Legend'],
   owner:['Beheerder: Teamleider Network Construction','Gestionnaire : Chef d’équipe Network Construction','Owner: Team Leader Network Construction'],
   status:['Status: Definitief','Statut : Définitif','Status: Final'],
@@ -2249,7 +2254,7 @@ async function dPage4(n){
 }
 async function dTrace(n, pg, key){
   const {c, x} = await dChrome(n);
-  dText(x, tr(key), DL, 182, {font:DSER(36)});
+  dText(x, annexTitle(key), DL, 182, {font:DSER(36), maxW:DR-DL});
   const A = {x:DL, y:225, w:DR-DL, h:DH-160-225};
   const recs = pg.photos.map(id => photos.get(id)).filter(Boolean), cells = layoutCells(recs.length, A, pg.layout);
   for(let i = 0; i < recs.length; i++){
@@ -2292,6 +2297,15 @@ async function dLegend(n){
   });
   dLine(x, cx, top, cx, top+LEG.length*rh, 1.6);
   return c;
+}
+const secName = k => String(((S.doc && S.doc.secNames) || {})[k] || '').trim();
+const secLabel = k => secName(k) || (k === 'ext' ? 'Outdoor' : 'Indoor');
+const annexTitle = key => { const k = key === 'annex2' ? 'ext' : 'int', nm = secName(k); return nm ? `${tr(key + 'n')} – ${lt(nm)}` : tr(key); };
+async function renameSec(k){
+  const t = await askText(`Name for “${k === 'ext' ? 'Outdoor' : 'Indoor'}” (leave empty for the standard name)`, secName(k), 'Save');
+  if(t === null) return;
+  S.doc.secNames = {...(S.doc.secNames || {}), [k]:t}; saveMeta(); keepScroll(renderDocForm);
+  if(t) queueTr(t);
 }
 const pageSec = pg => (S.doc.sel || {})[pg.id] || (S.docs.length > 1 ? 'none' : (pg.sec || 'ext'));
 function docJobs(){
@@ -2402,10 +2416,11 @@ function renderDocForm(){
     </div>
     </div>
     <div class="dcard"><h3>Pages in this document</h3>
-    <p class="dnote" style="margin:0 0 10px">Outdoor pages go into ${esc(tr('annex2'))} (<b>${ext}</b>), indoor pages into ${esc(tr('annex3'))} (<b>${int}</b>). Skip leaves a page out of this document only; the photos stay in the project.</p>
+    <p class="dnote" style="margin:0 0 10px">${esc(secLabel('ext'))} pages go into ${esc(annexTitle('annex2'))} (<b>${ext}</b>), ${esc(secLabel('int'))} pages into ${esc(annexTitle('annex3'))} (<b>${int}</b>). Skip leaves a page out of this document only; the photos stay in the project.</p>
+    <div class="dsecn"><span class="trsub">Section names</span><button class="btn ghost small" data-secren="ext">${svg('edit')}${esc(secLabel('ext'))}</button><button class="btn ghost small" data-secren="int">${svg('edit')}${esc(secLabel('int'))}</button><span class="trsub">Tap a name to change it, or tap an already selected option below.</span></div>
     ${S.pages.map((pg, i) => { const v = pageSec(pg), th = pg.photos.slice(0, 3).map(id => photos.get(id)).filter(Boolean).map(r => `<img src="${r.thumb}" alt="">`).join('');
       return `<div class="dpage"><div class="dth">${th || '<span>Empty</span>'}</div><div class="dpt"><b>${esc(pg.title || 'Page '+(i+1))}</b><span>Page ${i+1}, ${pg.photos.length} photo${pg.photos.length === 1 ? '' : 's'}</span></div>
-      <div class="seg" data-pg="${pg.id}"><button data-v="ext" class="${v === 'ext' ? 'on' : ''}">Outdoor</button><button data-v="int" class="${v === 'int' ? 'on' : ''}">Indoor</button><button data-v="none" class="${v === 'none' ? 'on' : ''}">Skip</button></div></div>`; }).join('')}
+      <div class="seg" data-pg="${pg.id}"><button data-v="ext" class="${v === 'ext' ? 'on' : ''}">${esc(secLabel('ext'))}</button><button data-v="int" class="${v === 'int' ? 'on' : ''}">${esc(secLabel('int'))}</button><button data-v="none" class="${v === 'none' ? 'on' : ''}">Skip</button></div></div>`; }).join('')}
     </div>`;
   DOC_FORM.forEach(([sec, fields]) => {
     if(sec === '@cover') html += `<div class="dcard"><h3>Cover photo</h3><div class="dslots">${slotHtml(dk('cover'), 'Shown on page 1')}</div></div>`;
@@ -2423,7 +2438,8 @@ function renderDocForm(){
   form.querySelectorAll('[data-clr]').forEach(b => b.onclick = async () => { await clearDocImage(b.dataset.clr); renderDocForm(); });
   form.querySelector('[data-logo]').onclick = () => $('#docLogoIn').click();
   const nl = form.querySelector('[data-nologo]'); if(nl) nl.onclick = () => { S.docLogo = null; saveMeta(); renderDocForm(); };
-  form.querySelectorAll('[data-pg]').forEach(sg => sg.onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; S.doc.sel = S.doc.sel || {}; S.doc.sel[sg.dataset.pg] = b.dataset.v; saveMeta(); keepScroll(renderDocForm); });
+  form.querySelectorAll('[data-secren]').forEach(b => b.onclick = () => renameSec(b.dataset.secren));
+  form.querySelectorAll('[data-pg]').forEach(sg => sg.onclick = e => { const b = e.target.closest('[data-v]'); if(!b) return; if(b.classList.contains('on') && b.dataset.v !== 'none'){ renameSec(b.dataset.v); return; } S.doc.sel = S.doc.sel || {}; S.doc.sel[sg.dataset.pg] = b.dataset.v; saveMeta(); keepScroll(renderDocForm); });
   form.querySelector('#dSel').onchange = e => { setDoc(+e.target.value); saveMeta(); renderDocForm(); $('#docv .dbody').scrollTop = 0; };
   form.querySelector('[data-dnew]').onclick = newDoc;
   form.querySelector('[data-dren]').onclick = async () => { const t = await askText('Document name', S.doc.name || '', 'Save'); if(t){ S.doc.name = t; saveMeta(); renderDocForm(); } };
