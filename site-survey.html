@@ -107,8 +107,9 @@ body.dragging{overflow:hidden;touch-action:none}
 .ebottom{background:var(--panel);border-top:1px solid var(--line)}
 .row{display:flex;align-items:center;gap:8px;padding:6px 8px;overflow-x:auto;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}
-.textrow input{flex:1;min-width:140px;height:40px;border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:0 12px}
-.textrow input:focus{outline:2px solid var(--yellow);outline-offset:0}
+.textrow textarea{resize:none;line-height:1.3;padding-top:9px!important;padding-bottom:9px!important;height:auto!important;min-height:40px;max-height:96px;overflow-y:auto;font:inherit;color:var(--ink)}
+.textrow input,.textrow textarea{flex:1;min-width:140px;height:40px;border:1px solid var(--line);background:var(--raise);border-radius:10px;padding:0 12px}
+.textrow input:focus,.textrow textarea:focus{outline:2px solid var(--yellow);outline-offset:0}
 .chips{padding-top:0}
 .chip{flex:none;height:32px;padding:0 12px;border-radius:999px;background:var(--raise);border:1px solid var(--line);font-size:14px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
@@ -279,7 +280,7 @@ body.dragging{overflow:hidden;touch-action:none}
     <input id="projName" placeholder="Project name" aria-label="Project name" autocomplete="off">
     <button id="btnSettings" class="icon-btn" aria-label="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
   </header>
-  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.23</span></p>
+  <p class="sub">Six photos per page. Tap a photo to annotate it. Hold and drag a photo onto another to swap them. <span style="opacity:.7">Version 1.24</span></p>
   <div class="docbar"><button id="btnDoc" class="btn ghost"><svg class="i" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>Site Survey Document</button><span class="lblsw"><span class="trsub">Labels</span><span class="seg" id="lblSeg" role="group" aria-label="Label language"><button data-l="en">EN</button><button data-l="fr">FR</button><button data-l="nl">NL</button></span></span></div>
   <main id="pages"></main>
   <div class="dock">
@@ -302,7 +303,7 @@ body.dragging{overflow:hidden;touch-action:none}
   <div id="stage"><canvas id="cv"></canvas><div id="hint" hidden><span id="hintTxt"></span><button id="hintSign" class="hsign" hidden>Sign</button><button id="hintDone" class="hsign" hidden>Finish</button><button id="hintX" aria-label="Stop using this symbol"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
   <div class="ebottom">
     <div id="textRow" class="row textrow">
-      <input id="txt" placeholder="Label text, stays until you change it" autocomplete="off" enterkeyhint="done">
+      <textarea id="txt" rows="1" placeholder="Label text, stays until you change it. Enter = new line" autocomplete="off" enterkeyhint="enter"></textarea>
       <button id="tMinus" class="tog" aria-label="Smaller text">A−</button>
       <button id="tPlus" class="tog" aria-label="Larger text">A+</button>
     </div>
@@ -524,30 +525,29 @@ function wrap(ctx, text, maxW){
   return out;
 }
 const balCache = new Map();
-function balancedWrap(ctx, text, maxW, size){
+function balancedWrap(ctx, text, maxW){
   const t = String(text || ' ');
   const key = ctx.font + '|' + Math.round(maxW) + '|' + t;
   if(balCache.has(key)) return balCache.get(key);
-  let out;
-  if(t.includes('\n')) out = wrap(ctx, t, maxW);
-  else {
-    const greedy = wrap(ctx, t, maxW), full = ctx.measureText(t).width, words = t.split(/\s+/).filter(Boolean).length;
-    let n = greedy.length, lim = maxW;
-    if(n === 1 && words >= 3 && full > size*11) n = 2;
-    if(n === 3 && wrap(ctx, t, maxW*1.45).length === 2){ n = 2; lim = maxW*1.45; }
-    if(n === 1) out = greedy;
-    else {
-      let lo = full/n, hi = Math.max(lim, full/n), best = n === greedy.length ? maxW : (lim > maxW ? lim : full);
-      for(let i = 0; i < 16; i++){ const mid = (lo+hi)/2; if(wrap(ctx, t, mid).length <= n){ best = mid; hi = mid; } else lo = mid; }
-      out = wrap(ctx, t, best);
-    }
+  const greedy = wrap(ctx, t, maxW), n = greedy.length; let out = greedy;
+  if(n > 1){
+    const full = ctx.measureText(t).width; let lo = full/n, hi = Math.max(maxW, full/n), best = maxW;
+    for(let i = 0; i < 16; i++){ const mid = (lo+hi)/2; if(wrap(ctx, t, mid).length <= n){ best = mid; hi = mid; } else lo = mid; }
+    out = wrap(ctx, t, best);
   }
   if(balCache.size > 600) balCache.clear();
   balCache.set(key, out); return out;
 }
+function labelLines(a){
+  const t = String(lt(a.text) || ' ');
+  if(t.includes('\n')) return t.split('\n').map(l => l.trim());
+  if(a.wrapW) return balancedWrap(mctx, t, a.wrapW);
+  const lim = a.maxW*1.2;
+  return mctx.measureText(t).width <= lim ? [t] : balancedWrap(mctx, t, lim);
+}
 function labelBox(a){
   mctx.font = FONT(a.size);
-  const lines = balancedWrap(mctx, lt(a.text), a.maxW, a.size);
+  const lines = labelLines(a);
   const pad = a.size*0.4, lh = a.size*1.22;
   let tw = 0; lines.forEach(l => tw = Math.max(tw, mctx.measureText(l).width));
   return {x:a.x, y:a.y, w:tw+pad*2, h:lines.length*lh+pad*1.3, lines, pad, lh};
@@ -832,7 +832,7 @@ function scaleAnns(anns, fx, fy, fu){
     ['y','y1','y2','ay'].forEach(k => { if(a[k] !== undefined) a[k] *= fy; });
     if(a.w !== undefined) a.w *= fx; if(a.h !== undefined) a.h *= fy;
     if(a.pts) a.pts = a.pts.map(q => [q[0]*fx, q[1]*fy]);
-    if(a.sw) a.sw *= fu; if(a.size){ a.size *= fu; a.maxW *= fu; }
+    if(a.sw) a.sw *= fu; if(a.size){ a.size *= fu; a.maxW *= fu; if(a.wrapW) a.wrapW *= fu; }
     return a;
   });
 }
@@ -1284,7 +1284,7 @@ function handles(a, s){
   if(fr){
     const R = (lx, ly) => rotPt(fr.cx+lx, fr.cy+ly, fr.cx, fr.cy, fr.rot);
     if(isBoxT(a.t)) [['nw',-1,-1],['ne',1,-1],['sw',-1,1],['se',1,1]].forEach(([k, sx, sy]) => hs.push({...R(sx*fr.w/2, sy*fr.h/2), k}));
-    else { hs.push({...R(fr.w/2, fr.h/2), k:'size'}); if(a.t === 'callout') hs.push({x:a.ax, y:a.ay, k:'tip'}); }
+    else { hs.push({...R(fr.w/2, fr.h/2), k:'size'}); hs.push({...R(fr.w/2 + 14/s, 0), k:'wid', sq:true}); if(a.t === 'callout') hs.push({x:a.ax, y:a.ay, k:'tip'}); }
     hs.push({...R(0, -fr.h/2-off), k:'rot', base:R(0, -fr.h/2)});
   } else if(a.t === 'line' || a.t === 'arrow'){
     hs.push({x:a.x1, y:a.y1, k:'p1'}, {x:a.x2, y:a.y2, k:'p2'});
@@ -1439,7 +1439,7 @@ function transformFrom(a, o, m0, m, f, da, keepTip){
   const fr = boxFrame(o), c = xf({x:fr.cx, y:fr.cy}, m0, m, f, da), w = fr.w*f, h = fr.h*f;
   a.rot = (o.rot || 0) + da;
   if(isBoxT(o.t)){ a.x = c.x-w/2; a.y = c.y-h/2; a.w = w; a.h = h; return; }
-  a.size = o.size*f; a.maxW = o.maxW*f; a.x = c.x-w/2; a.y = c.y-h/2;
+  a.size = o.size*f; a.maxW = o.maxW*f; if(o.wrapW) a.wrapW = o.wrapW*f; a.x = c.x-w/2; a.y = c.y-h/2;
   if(o.t === 'callout' && !keepTip){ const t = xf({x:o.ax, y:o.ay}, m0, m, f, da); a.ax = t.x; a.ay = t.y; }
 }
 function applyHandle(a, o, k, p){
@@ -1463,8 +1463,12 @@ function applyHandle(a, o, k, p){
     a.w = L.w; a.h = L.h;
   } else if(k === 'size'){
     const tlx = fr.cx-fr.w/2, tly = fr.cy-fr.h/2, f = clamp(Math.max((lp.x-tlx)/fr.w, (lp.y-tly)/fr.h), 0.25, 6);
-    a.size = o.size*f; a.maxW = o.maxW*f;
+    a.size = o.size*f; a.maxW = o.maxW*f; if(o.wrapW) a.wrapW = o.wrapW*f;
     L = {x:tlx, y:tly, w:fr.w*f, h:fr.h*f};
+  } else if(k === 'wid'){
+    const tlx = fr.cx-fr.w/2, tly = fr.cy-fr.h/2, pad = o.size*0.4;
+    a.wrapW = Math.max(o.size*2.5, lp.x - tlx - pad*2);
+    const nb = labelBox(a); L = {x:tlx, y:tly, w:nb.w, h:nb.h};
   } else return;
   const c = rotPt(L.x+L.w/2, L.y+L.h/2, fr.cx, fr.cy, fr.rot);
   a.x = c.x-L.w/2; a.y = c.y-L.h/2;
@@ -1483,7 +1487,7 @@ stage.addEventListener('pointerdown', e => {
   startSingle(cpt(e), e);
 });
 stage.addEventListener('contextmenu', e => e.preventDefault());
-const CURS = {p1:'crosshair', p2:'crosshair', tip:'crosshair', rot:'grab', size:'nwse-resize', nw:'nwse-resize', se:'nwse-resize', ne:'nesw-resize', sw:'nesw-resize', sc0:'nwse-resize', sc3:'nwse-resize', sc1:'nesw-resize', sc2:'nesw-resize'};
+const CURS = {wid:'ew-resize', p1:'crosshair', p2:'crosshair', tip:'crosshair', rot:'grab', size:'nwse-resize', nw:'nwse-resize', se:'nwse-resize', ne:'nesw-resize', sw:'nesw-resize', sc0:'nwse-resize', sc3:'nwse-resize', sc1:'nesw-resize', sc2:'nesw-resize'};
 let hoverRaf = 0;
 function hoverAt(sp){
   if(!E.rec || E.mode) return;
@@ -1754,7 +1758,9 @@ txt.addEventListener('input', () => {
   const o = selObj(); if(isLabel(o) && txt.value.trim()){ o.text = txt.value; render(); clearTimeout(saveTimer); saveTimer = setTimeout(saveEditor, 700); }
 });
 txt.addEventListener('change', () => { if(txt.value.trim()) addRecent(txt.value.trim()); renderChips(); });
-txt.addEventListener('keydown', e => { if(e.key === 'Enter') txt.blur(); });
+const txtGrow = () => { txt.style.height = 'auto'; txt.style.height = Math.min(96, txt.scrollHeight + 2) + 'px'; };
+txt.addEventListener('input', txtGrow);
+txt.addEventListener('keydown', e => { if(e.key === 'Enter' && (e.ctrlKey || e.metaKey)){ e.preventDefault(); txt.blur(); } if(e.key === 'Escape') txt.blur(); });
 function textSize(f){
   S.textMult = clamp(S.textMult*f, 0.35, 4); saveMeta();
   const o = selObj(); if(isLabel(o)){ snap(); o.size *= f; o.maxW *= f; changed(); }
@@ -1776,7 +1782,7 @@ function updateUI(){
   document.querySelectorAll('.tool').forEach(b => b.classList.toggle('on', b.dataset.tool === S.tool));
   const textMode = isLabel(o) || S.tool === 'text' || S.tool === 'callout';
   renderTrRow(o); $('#textRow').hidden = !textMode; $('#chips').hidden = !textMode;
-  if(textMode){ if(document.activeElement !== txt) txt.value = isLabel(o) ? o.text : S.text; renderChips(); }
+  if(textMode){ if(document.activeElement !== txt){ txt.value = isLabel(o) ? o.text : S.text; txtGrow(); } renderChips(); }
   document.querySelectorAll('#targetSeg button').forEach(b => b.classList.toggle('on', b.dataset.t === S.style.target));
   const tgt = S.style.target, cur = tgt === 'fill' ? st.fill : st.color;
   $('#swatches').innerHTML = (tgt === 'fill' ? ['none', ...COLORS] : COLORS).map(c =>
@@ -1792,7 +1798,7 @@ function updateUI(){
   const pr = S.presets.find(p => p.id === S.activePreset);
   const hints = {select: matchMedia('(pointer:fine)').matches ? 'Click to select, drag to move. Drag over empty space to select several. Shift+drag moves the photo.' : 'Tap to select. Drag over empty space to select several objects. Two fingers or Shift+drag to move the photo.', curve:'Tap points one by one; the line curves through them.', callout:'Drag from the spot to where the label should sit.', text:'Tap to place the text.', pen:'Draw a route. It ends with an arrow tip; switch the tip off next to the dashed button.'};
   const fine = matchMedia('(pointer:fine)').matches;
-  const h = pr ? 'Symbol: ' + pr.label : (o && fine ? 'Drag to move · dots resize · blue dot turns · keys: R turn, + − size, arrows nudge' : o ? (isLabel(o) ? 'Drag to move. Two fingers or the blue dot to turn. Double-tap to edit.' : 'Drag to move. Two fingers to turn and resize. Tap empty space to deselect.') : (hints[S.tool] || ''));
+  const h = pr ? 'Symbol: ' + pr.label : (o && fine && isLabel(o) ? 'Side square: line width · yellow dot: text size · Enter in the text: new line' : o && fine ? 'Drag to move · dots resize · blue dot turns · keys: R turn, + − size, arrows nudge' : o ? (isLabel(o) ? 'Drag to move. Two fingers or the blue dot to turn. Double-tap to edit.' : 'Drag to move. Two fingers to turn and resize. Tap empty space to deselect.') : (hints[S.tool] || ''));
   const hs = drafting ? 'Tap the next point. Tap the last point again, or Finish, to end.' : E.multi ? `${E.multi.length} objects selected. Drag to move them together.` : (o && o.t === 'sign' ? 'Drag to move. Tap Sign to let the owner sign.' : h);
   const sticky = drafting || !!(o && o.t === 'sign') || !!pr, hEl = $('#hint');
   if(hs !== E.hintLast || sticky !== E.hintSticky){ E.hintLast = hs; E.hintSticky = sticky; hEl.classList.remove('fade'); clearTimeout(E.hintT); if(!sticky) E.hintT = setTimeout(() => hEl.classList.add('fade'), 3500); }
